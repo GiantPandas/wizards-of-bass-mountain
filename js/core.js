@@ -195,6 +195,9 @@ function runShot() {
 // ---------- main loop ----------
 const DBG_SCENES = ['title', 'platformer', 'dj', 'boss', 'victory'];
 let crashMsg = null;
+let contextLost = false;
+let frameCount = 0;
+let debugOn = false;
 
 function reportCrash(err) {
   console.error(err);
@@ -207,12 +210,19 @@ function reportCrash(err) {
   } catch (_) { /* nothing more we can do */ }
 }
 
+function drawBanner(g, title, sub) {
+  rect(g, 0, 0, W, 50, '#3a0a12');
+  drawText(g, title, W / 2, 8, { scale: 1.5, align: 'center', color: '#ff8a8a' });
+  drawText(g, sub.slice(0, 76), W / 2, 28, { scale: 1, align: 'center', color: '#ffd0d0' });
+}
+
 let last = 0, acc = 0;
 function frame(ts) {
   if (!last) last = ts;
   let dt = (ts - last) / 1000;
   last = ts;
   PAD.poll();
+  if (Input.pressed('F3')) debugOn = !debugOn;
   // debug scene jumps: keys 1-5
   for (let i = 0; i < DBG_SCENES.length; i++) {
     if (Input.pressed('Digit' + (i + 1)) && !GAME.fade) { GAME.goto(DBG_SCENES[i]); break; }
@@ -228,11 +238,28 @@ function frame(ts) {
   }
   ctx.clearRect(0, 0, W, H);
   try { GAME.render(ctx); } catch (err) { reportCrash(err); }
-  if (crashMsg) {
-    // visible error banner instead of a silent black screen
-    rect(ctx, 0, 0, W, 46, '#3a0a12');
-    drawText(ctx, 'THE GAME CRASHED', W / 2, 8, { scale: 1.5, align: 'center', color: '#ff8a8a' });
-    drawText(ctx, crashMsg.slice(0, 76), W / 2, 26, { scale: 1, align: 'center', color: '#ffd0d0' });
+
+  // --- self-diagnostics: never leave the player on a silent black screen ---
+  frameCount++;
+  if (contextLost) drawBanner(ctx, 'CANVAS CONTEXT LOST', 'GPU hiccup - press F5 to reload');
+  else if (crashMsg) drawBanner(ctx, 'THE GAME CRASHED', crashMsg);
+  else if (!GAME.fade && GAME.sceneTime > 1.5 && frameCount % 90 === 0) {
+    // watchdog: a live scene should never be pure black at center + corner
+    try {
+      const c = ctx.getImageData(W >> 1, H >> 1, 1, 1).data;
+      const k = ctx.getImageData(8, 8, 1, 1).data;
+      if (c[0] + c[1] + c[2] < 12 && k[0] + k[1] + k[2] < 12) {
+        drawBanner(ctx, 'BLACK FRAME DETECTED',
+          'scene=' + GAME.scene + ' frames=' + frameCount);
+      }
+    } catch (_) { /* getImageData unsupported - skip watchdog */ }
+  }
+  if (debugOn) {
+    const f = GAME.fade;
+    drawText(ctx, 'scene=' + GAME.scene + ' t=' + GAME.sceneTime.toFixed(1) +
+      ' fade=' + (f ? f.dir + ':' + f.t.toFixed(2) : '-') +
+      ' notes=' + GAME.notes + ' hearts=' + GAME.hearts, 6, H - 14,
+      { scale: 1, color: '#9de8f8' });
   }
   requestAnimationFrame(frame);
 }
@@ -240,6 +267,8 @@ function frame(ts) {
 function boot() {
   Input.init();
   fitCanvas();
+  canvas.addEventListener('contextlost', e => { e.preventDefault(); contextLost = true; });
+  canvas.addEventListener('contextrestored', () => { contextLost = false; });
   // dev diagnostics: surface runtime errors (readable via --dump-dom)
   addEventListener('error', e => { document.title = 'ERR: ' + e.message; });
   if (SHOT_MODE) {
