@@ -120,13 +120,16 @@ const GAME = {
     // fade transitions
     if (this.fade) {
       const f = this.fade;
-      f.t += dt * 2.4;
-      if (f.dir === 1 && f.t >= 1) {
-        f.t = 1;
-        this.setScene(f.next, f.params);
-        f.dir = -1;
-      } else if (f.dir === -1 && f.t <= 0) {
-        this.fade = null;
+      if (f.dir === 1) {                      // fade OUT: t 0 -> 1, then swap scene
+        f.t += dt * 2.4;
+        if (f.t >= 1) {
+          f.t = 1;
+          this.setScene(f.next, f.params);
+          f.dir = -1;
+        }
+      } else {                                // fade IN: t 1 -> 0, then done
+        f.t -= dt * 2.4;
+        if (f.t <= 0) this.fade = null;
       }
     }
     const s = this.scenes[this.scene];
@@ -167,15 +170,17 @@ function runShot() {
   const transTo = qs.get('trans');   // ?trans=NAME drives a real fade transition synchronously
   if (qs.has('devaudio')) AUDIO.unlock();
   if (transTo) {
-    // simulate the real flow: title (or any scene) + Enter press + fade to the target scene
+    // simulate the real flow: press the key, drive updates until the fade is
+    // COMPLETELY done (scene swapped AND overlay cleared), then verify by state
     GAME.setScene(sceneName, Object.fromEntries(qs.entries()));
     Input.pressedSet.add(qs.get('key') || 'Enter');
     let i = 0;
-    for (; i < 900 && GAME.scene === sceneName; i++) {
+    for (; i < 900 && (GAME.fade || i < 2); i++) {   // >=2 updates so the key press is consumed first
       GAME.update(STEP);
       Input.endFrame();
     }
-    if (GAME.scene === sceneName) document.title = 'ERR: transition stuck';
+    if (GAME.fade) document.title = 'ERR: fade never completes';
+    else if (GAME.scene !== transTo) document.title = 'ERR: wrong scene after transition: ' + GAME.scene;
   } else {
     GAME.setScene(sceneName, simMode ? {} : Object.fromEntries(qs.entries()));
     for (let i = 0; i < frames; i++) {

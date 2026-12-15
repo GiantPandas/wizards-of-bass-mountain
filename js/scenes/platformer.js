@@ -7,6 +7,7 @@ GAME.scenes.platformer = (() => {
 
   let bgSky, bgFar, bgNear, bgBridge, bgWorld;
   let player, rats, pickups, bolts, particles, cam, rng, shotMode, goalX;
+  let springs = [], checkpoints = [], spawnX = 70, spawnY = 300;
   let hedgehogT = 0;
 
   // platform list: type 'ground' fills dirt to screen bottom; 'float' gets shallow body
@@ -42,7 +43,14 @@ GAME.scenes.platformer = (() => {
     [1770, 330], [1870, 330],
     [2060, 260], [2150, 230],
     [2320, 200], [2420, 190],
+    // spring-bonus arcs (only reachable with a good bounce)
+    [245, 195], [635, 300], [1330, 210], [1355, 200], [1825, 240],
   ];
+
+  // bounce pads: [x, platform-top y]
+  const springDefs = [[250, 354], [640, 424], [1330, 356], [1830, 380]];
+  // checkpoint flags: [x, platform-top y]
+  const cpDefs = [[560, 424], [1250, 356], [1720, 380]];
 
   // ---------- baking static layers ----------
   function bake(w, h, fn) { const c = makeCanvas(w, h); fn(c.getContext('2d')); return c; }
@@ -226,6 +234,9 @@ GAME.scenes.platformer = (() => {
       min: d.min, max: d.max, dead: shotMode && i !== 0, t: rng() * 100, plat: d.plat,
     }));
     pickups = pickupDefs.map(p => ({ x: p[0], y: p[1], taken: false, ph: rng() * TAU }));
+    springs = springDefs.map(s => ({ x: s[0], y: s[1], sq: 0 }));
+    checkpoints = cpDefs.map(c => ({ x: c[0], y: c[1], on: false }));
+    spawnX = 70; spawnY = plats[0].y - player.h - 2;
     bolts = [];
     particles = [];
     cam = { x: shotMode ? 0 : 0, shake: 0 };
@@ -256,12 +267,14 @@ GAME.scenes.platformer = (() => {
     player.vx = player.x + 13 < fromX ? -3.4 : 3.4;
     AUDIO.hurt();
     cam.shake = 8;
-    if (GAME.hearts <= 0) {
-      // respawn
-      GAME.hearts = 4;
-      player.x = Math.max(60, player.x - 260);
-      player.y = 100; player.vx = 0; player.vy = 0;
-    }
+    if (GAME.hearts <= 0) respawn();
+  }
+
+  function respawn() {
+    GAME.hearts = 4;
+    player.x = spawnX; player.y = spawnY - 30;
+    player.vx = 0; player.vy = 0; player.iframes = 90;
+    cam.x = clamp(player.x - W * 0.42, 0, WORLD_W - W);
   }
 
   function burst(x, y, col, n = 10) {
@@ -314,8 +327,33 @@ GAME.scenes.platformer = (() => {
       }
     }
     if (player.onGround && !wasGround) { /* landing puff */ burst(player.x + 13, player.y + player.h, '#b8a8d8', 5); }
+
+    // springs: land on a pad = big bounce (reach the bonus note arcs)
+    for (const s of springs) {
+      if (s.sq > 0) s.sq--;
+      if (player.onGround && Math.abs(player.x + 13 - s.x) < 15 && Math.abs(player.y + player.h - s.y) < 9) {
+        player.vy = -12.4; player.onGround = false; player.jumpBuf = 0;
+        s.sq = 14;
+        burst(s.x, s.y - 4, '#f78ef0', 8);
+        AUDIO.jump();
+      }
+    }
+
+    // checkpoint flags: touching one sets the respawn point
+    for (const cp of checkpoints) {
+      if (!cp.on && player.x + 13 > cp.x) {
+        cp.on = true; spawnX = cp.x + 4; spawnY = cp.y - player.h - 2;
+        burst(cp.x, cp.y - 44, '#f78ef0', 14);
+        AUDIO.collect(3);
+      }
+    }
+
     if (player.y < 16) { player.y = 16; player.vy = Math.max(0, player.vy); }
-    if (player.y > H + 40) hurtPlayer(player.x);   // fell off
+    if (player.y > H + 40) {                 // fell into a pit: lose a heart, back to checkpoint
+      GAME.hearts--; AUDIO.hurt(); cam.shake = 8;
+      if (GAME.hearts <= 0) GAME.hearts = 4;
+      respawn();
+    }
 
     if (player.onGround && player.jumpBuf > 0) {
       player.vy = JUMP_V; player.onGround = false; player.jumpBuf = 0;
@@ -338,9 +376,9 @@ GAME.scenes.platformer = (() => {
       }
     }
 
-    // shooting
+    // shooting (X primary, J alt)
     if (player.shootCd > 0) player.shootCd--;
-    if (Input.anyDown('KeyJ', 'KeyX', 'KeyZ', 'PadB', 'PadX') && player.shootCd === 0) {
+    if (Input.anyDown('KeyX', 'KeyJ', 'PadB', 'PadX') && player.shootCd === 0) {
       bolts.push({ x: player.x + 13 + player.facing * 16, y: player.y + 20, vx: player.facing * 5.6, life: 70 });
       player.shootCd = 16;
       AUDIO.shoot();
@@ -477,8 +515,8 @@ GAME.scenes.platformer = (() => {
     g.drawImage(bgNear, -Math.round(cam.x * 0.45) + shx, shy);
     g.drawImage(bgBridge, -Math.round(cam.x * 0.6) + shx, shy);
 
-    // world platforms (baked)
-    g.drawImage(bgWorld, -Math.round(cam.x) + shx, shy, W, H, 0, 0, W, H);
+    // world platforms (baked; full-width draw — no source-rect slice!)
+    g.drawImage(bgWorld, -Math.round(cam.x) + shx, shy);
 
     // speaker towers (dynamic pulse)
     const pulse = Math.sin(t * 7) > 0.4 ? 1 : 0;
@@ -492,6 +530,32 @@ GAME.scenes.platformer = (() => {
     if (Math.floor(t * 2) % 3 === 0 && !shotMode) {
       const nph = (t * 1.3) % 3;
       drawA(g, buildNote(1, '#f78ef0', PAL.titlePink), Math.round(140 - cam.x + nph * 6), Math.round(plats[0].y - 70 - nph * 14), 0.8);
+    }
+
+    // springs (bounce pads)
+    for (const s of springs) {
+      const sx = Math.round(s.x - cam.x) + shx;
+      if (sx < -30 || sx > W + 30) continue;
+      const sq = s.sq > 0 ? Math.min(7, s.sq) : 0;
+      rect(g, sx - 12, s.y - 4, 24, 4, '#3a2a8a');
+      rect(g, sx - 10, s.y - 10 + sq, 20, 6, PAL.titlePink);
+      rect(g, sx - 10, s.y - 10 + sq, 20, 2, '#fba7f8');
+      for (let k = 0; k < 3; k++) px(g, sx - 6 + k * 6, s.y - 5, '#7c36ae');
+    }
+
+    // checkpoint flags
+    for (const cp of checkpoints) {
+      const sx = Math.round(cp.x - cam.x) + shx;
+      if (sx < -30 || sx > W + 30) continue;
+      vline(g, sx, cp.y - 46, cp.y - 2, '#8a86c8');
+      px(g, sx, cp.y - 47, '#cdd3ff');
+      if (cp.on) {
+        halo(g, sx + 5, cp.y - 40, 4, 13, '#f78ef0', 0.22);
+        rect(g, sx + 1, cp.y - 46, 13 + Math.round(Math.sin(t * 4 + cp.x) * 2), 9, PAL.titlePink);
+        px(g, sx + 4, cp.y - 43, '#fff');
+      } else {
+        rect(g, sx + 1, cp.y - 46, 10, 8, '#5a54a8');
+      }
     }
 
     // pickups
@@ -562,6 +626,25 @@ GAME.scenes.platformer = (() => {
     const counter = String(GAME.notes);
     g.drawImage(buildNote(1.6, PAL.noteCyan, PAL.noteCyanDk), W - 20 - textWidth(counter, 2) - 26, 14);
     drawText(g, counter, W - 20, 14, { scale: 2, align: 'right' });
+
+    // level progress bar (top center)
+    if (!shotMode) {
+      const prog = clamp((player.x - 60) / (goalX - 120), 0, 1);
+      rect(g, W / 2 - 62, 12, 124, 8, '#221a5e');
+      rect(g, W / 2 - 60, 14, Math.round(120 * prog), 4, PAL.titlePink);
+      g.drawImage(buildNote(0.9, PAL.noteCyan, PAL.noteCyanDk), W / 2 + 64, 9);
+    }
+
+    // control hints (fade away after the first seconds)
+    if (!shotMode && GAME.sceneTime > 0.4 && GAME.sceneTime < 8) {
+      const a = clamp(GAME.sceneTime > 6.5 ? (8 - GAME.sceneTime) * 1.6 : 1, 0, 1);
+      g.globalAlpha = 0.92 * a;
+      rect(g, W / 2 - 132, H - 80, 264, 68, '#141038');
+      drawText(g, 'MOVE: ARROWS / WASD', W / 2, H - 74, { scale: 1, align: 'center', color: '#cdd3ff' });
+      drawText(g, 'JUMP: SPACE - HOLD TO FLY', W / 2, H - 58, { scale: 1, align: 'center', color: '#9de8f8' });
+      drawText(g, 'SHOOT: X or J - STOMP RATS!', W / 2, H - 42, { scale: 1, align: 'center', color: '#f78ef0' });
+      g.globalAlpha = 1;
+    }
   }
 
   return { enter, update, render };

@@ -278,8 +278,8 @@ GAME.scenes.boss = (() => {
     if (player.iframes > 0) player.iframes--;
     if (player.shootCd > 0) player.shootCd--;
 
-    // shoot note bolts upward
-    if (Input.anyDown('KeyJ', 'KeyX', 'KeyZ', 'PadB', 'PadX') && player.shootCd === 0) {
+    // shoot note bolts upward (X primary, J alt)
+    if (Input.anyDown('KeyX', 'KeyJ', 'PadB', 'PadX') && player.shootCd === 0) {
       bolts.push({ x: player.x + 13, y: player.y + 8, vx: player.facing * 1.4, vy: -6.2, life: 80 });
       player.shootCd = 20;
       AUDIO.shoot();

@@ -356,7 +356,7 @@ GAME.scenes.dj = (() => {
     }
 
     // beat hits
-    if (!songDone && Input.anyPressed('KeyJ', 'Space', 'KeyZ', 'KeyX', 'PadA', 'PadB')) {
+    if (!songDone && Input.anyPressed('KeyJ', 'Space', 'PadA', 'PadB')) {
       const off = Math.min(beatT % BEAT, BEAT - (beatT % BEAT));
       if (off < 0.10) {
         groove += 2; combo++;

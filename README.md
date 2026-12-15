@@ -21,18 +21,20 @@ just open **`index.html`** in a browser (works from `file://`).
 **Keyboard**
 
 - **Move**: Arrow keys or WASD
-- **Jump** (platformer): Space / W / Up — *hold in mid-air to magic-fly*
-- **Shoot note bolts**: J / X / Z (platformer & boss)
-- **Hit the beat / interact**: J / Space / Z / X (DJ scene); E near the chest
-- **Confirm / menu**: Enter
+- **Jump** (platformer & boss): Space / W / Up — *hold in mid-air to magic-fly*
+- **Shoot note bolts**: X (or J) — platformer & boss; also stomp rats from above
+- **Hit the beat / interact**: J / Space (DJ scene); J or E near the chest
+- **Confirm / menu**: Enter or Space
 - **Mute music**: M
 
 **Gamepad** (any standard controller; press a button once to connect)
 
 - **D-pad / left stick**: move
-- **A**: jump / confirm
+- **A**: jump / confirm / hit beats
 - **B** or **X**: shoot / interact
 - **Start**: confirm, **Select**: mute
+
+**Level tips**: pink bounce pads launch you to bonus note arcs; flag checkpoints save your respawn point; the pink bar up top shows progress to the portal.
 
 Notes and hearts carry across scenes (shared HUD counters).
 
