@@ -164,16 +164,29 @@ function runShot() {
   const sceneName = qs.get('scene') || 'title';
   const frames = parseInt(qs.get('shot') || '60', 10);
   const simMode = qs.has('sim');     // ?sim=N runs live updates (physics smoke test), no tableau
-  GAME.setScene(sceneName, simMode ? {} : Object.fromEntries(qs.entries()));
-  // deterministic fixed steps
-  for (let i = 0; i < frames; i++) {
-    GAME.time += STEP;
-    GAME.sceneTime += STEP;
-    const s = GAME.scenes[sceneName];
-    if (s && s.update) s.update(STEP);
+  const transTo = qs.get('trans');   // ?trans=NAME drives a real fade transition synchronously
+  if (qs.has('devaudio')) AUDIO.unlock();
+  if (transTo) {
+    // simulate the real flow: title (or any scene) + Enter press + fade to the target scene
+    GAME.setScene(sceneName, Object.fromEntries(qs.entries()));
+    Input.pressedSet.add(qs.get('key') || 'Enter');
+    let i = 0;
+    for (; i < 900 && GAME.scene === sceneName; i++) {
+      GAME.update(STEP);
+      Input.endFrame();
+    }
+    if (GAME.scene === sceneName) document.title = 'ERR: transition stuck';
+  } else {
+    GAME.setScene(sceneName, simMode ? {} : Object.fromEntries(qs.entries()));
+    for (let i = 0; i < frames; i++) {
+      GAME.time += STEP;
+      GAME.sceneTime += STEP;
+      const s = GAME.scenes[sceneName];
+      if (s && s.update) s.update(STEP);
+    }
   }
   ctx.clearRect(0, 0, W, H);
-  const s = GAME.scenes[sceneName];
+  const s = GAME.scenes[GAME.scene];
   if (s && s.render) s.render(ctx);
   canvas.style.width = '1328px';
   canvas.style.height = '1080px';
@@ -181,6 +194,19 @@ function runShot() {
 
 // ---------- main loop ----------
 const DBG_SCENES = ['title', 'platformer', 'dj', 'boss', 'victory'];
+let crashMsg = null;
+
+function reportCrash(err) {
+  console.error(err);
+  if (crashMsg) return;
+  crashMsg = 'CRASH: ' + ((err && err.message) || err);
+  // recover: if we were mid-fade, force-complete the scene switch so the
+  // screen never stays stuck on the black fade overlay
+  try {
+    if (GAME.fade) { const n = GAME.fade.next; GAME.fade = null; GAME.setScene(n, {}); }
+  } catch (_) { /* nothing more we can do */ }
+}
+
 let last = 0, acc = 0;
 function frame(ts) {
   if (!last) last = ts;
@@ -195,24 +221,35 @@ function frame(ts) {
   acc += dt;
   let steps = 0;
   while (acc >= STEP && steps < 5) {
-    GAME.update(STEP);
+    try { GAME.update(STEP); } catch (err) { reportCrash(err); }
     Input.endFrame();
     acc -= STEP;
     steps++;
   }
   ctx.clearRect(0, 0, W, H);
-  GAME.render(ctx);
+  try { GAME.render(ctx); } catch (err) { reportCrash(err); }
+  if (crashMsg) {
+    // visible error banner instead of a silent black screen
+    rect(ctx, 0, 0, W, 46, '#3a0a12');
+    drawText(ctx, 'THE GAME CRASHED', W / 2, 8, { scale: 1.5, align: 'center', color: '#ff8a8a' });
+    drawText(ctx, crashMsg.slice(0, 76), W / 2, 26, { scale: 1, align: 'center', color: '#ffd0d0' });
+  }
   requestAnimationFrame(frame);
 }
 
 function boot() {
   Input.init();
   fitCanvas();
+  // dev diagnostics: surface runtime errors (readable via --dump-dom)
+  addEventListener('error', e => { document.title = 'ERR: ' + e.message; });
   if (SHOT_MODE) {
     runShot();
     window.SHOT_DONE = true;
     return;
   }
   GAME.setScene('title');
+  if (qs.has('devaudio')) AUDIO.unlock();          // dev: simulate the gesture unlock path
+  if (qs.get('devkey')) dispatchEvent(new KeyboardEvent('keydown', { code: qs.get('devkey') }));
+  if (qs.get('goto')) GAME.goto(qs.get('goto'));   // dev: exercise the fade transition
   requestAnimationFrame(frame);
 }
