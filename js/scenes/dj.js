@@ -344,10 +344,10 @@ GAME.scenes.dj = (() => {
     // wizard movement
     if (!songDone) {
       let mx = 0, my = 0;
-      if (Input.anyDown('ArrowLeft', 'KeyA')) mx -= 1;
-      if (Input.anyDown('ArrowRight', 'KeyD')) mx += 1;
-      if (Input.anyDown('ArrowUp', 'KeyW')) my -= 1;
-      if (Input.anyDown('ArrowDown', 'KeyS')) my += 1;
+      if (Input.anyDown('ArrowLeft', 'KeyA', 'PadLeft')) mx -= 1;
+      if (Input.anyDown('ArrowRight', 'KeyD', 'PadRight')) mx += 1;
+      if (Input.anyDown('ArrowUp', 'KeyW', 'PadUp')) my -= 1;
+      if (Input.anyDown('ArrowDown', 'KeyS', 'PadDown')) my += 1;
       const sp = 2.4;
       wizard.x = clamp(wizard.x + mx * sp, 36, W - 36);
       wizard.y = clamp(wizard.y + my * sp * 0.8, 200, H - 34);
@@ -356,7 +356,7 @@ GAME.scenes.dj = (() => {
     }
 
     // beat hits
-    if (!songDone && Input.anyPressed('KeyJ', 'Space', 'KeyZ', 'KeyX')) {
+    if (!songDone && Input.anyPressed('KeyJ', 'Space', 'KeyZ', 'KeyX', 'PadA', 'PadB')) {
       const off = Math.min(beatT % BEAT, BEAT - (beatT % BEAT));
       if (off < 0.10) {
         groove += 2; combo++;
@@ -383,7 +383,7 @@ GAME.scenes.dj = (() => {
 
     // chest interaction
     if (!chestOpened && Math.abs(wizard.x - 182) < 34 && Math.abs(wizard.y - 215) < 30 &&
-        Input.anyPressed('KeyJ', 'KeyE', 'Space')) {
+        Input.anyPressed('KeyJ', 'KeyE', 'Space', 'PadA', 'PadB')) {
       chestOpened = true;
       GAME.notes += 50;
       popup(182, 190, '+50!', PAL.goldLite);
@@ -393,7 +393,7 @@ GAME.scenes.dj = (() => {
 
     if (songDone) {
       doneT += dt;
-      if (doneT > 2.2 && Input.anyPressed('Enter', 'Space', 'KeyJ')) GAME.goto('boss');
+      if (doneT > 2.2 && Input.anyPressed('Enter', 'Space', 'KeyJ', 'PadStart', 'PadA')) GAME.goto('boss');
       if (doneT > 6) GAME.goto('boss');
     }
 

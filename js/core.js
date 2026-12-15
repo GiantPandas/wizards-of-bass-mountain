@@ -49,6 +49,50 @@ const Input = {
   anyDown(...codes) { return codes.some(c => !!this.keys[c]); },
 };
 
+// ---------- gamepad (fed into the same Input system) ----------
+const PAD = {
+  // standard layout buttons -> virtual codes
+  map: [
+    [0, 'PadA'],        // A  = jump / confirm
+    [1, 'PadB'],        // B  = shoot / interact
+    [2, 'PadX'],        // X  = shoot (alt)
+    [3, 'PadY'],        // Y  = (spare)
+    [8, 'PadSelect'],   // Select/Back = mute
+    [9, 'PadStart'],    // Start = menu confirm
+    [12, 'PadUp'], [13, 'PadDown'], [14, 'PadLeft'], [15, 'PadRight'],  // d-pad
+  ],
+  prev: Object.create(null),
+  poll() {
+    if (!navigator.getGamepads) return;
+    const pads = navigator.getGamepads();
+    const now = Object.create(null);
+    for (const gp of pads) {
+      if (!gp || !gp.connected) continue;
+      for (const [btn, code] of this.map) {
+        const b = gp.buttons[btn];
+        if (b && (b.pressed || b.value > 0.5)) now[code] = true;
+      }
+      // left stick with deadzone
+      const ax = gp.axes[0] || 0, ay = gp.axes[1] || 0;
+      if (ax < -0.4) now.PadLeft = true;
+      if (ax > 0.4) now.PadRight = true;
+      if (ay < -0.4) now.PadUp = true;
+      if (ay > 0.4) now.PadDown = true;
+    }
+    // edges go into the shared pressed set; held state into keys
+    let anyEdge = false;
+    for (const code in now) {
+      if (!this.prev[code]) { Input.pressedSet.add(code); anyEdge = true; }
+      Input.keys[code] = true;
+    }
+    if (anyEdge) AUDIO.unlock();      // gamepad presses count as user gestures
+    for (const code in this.prev) {
+      if (!now[code]) Input.keys[code] = false;
+    }
+    this.prev = now;
+  },
+};
+
 // ---------- global game state (persists across scenes) ----------
 const GAME = {
   scene: null,
@@ -142,6 +186,7 @@ function frame(ts) {
   if (!last) last = ts;
   let dt = (ts - last) / 1000;
   last = ts;
+  PAD.poll();
   // debug scene jumps: keys 1-5
   for (let i = 0; i < DBG_SCENES.length; i++) {
     if (Input.pressed('Digit' + (i + 1)) && !GAME.fade) { GAME.goto(DBG_SCENES[i]); break; }

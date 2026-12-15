@@ -277,16 +277,16 @@ GAME.scenes.platformer = (() => {
     if (shotMode) return;   // static tableau for screenshots
 
     // --- player movement ---
-    const left = Input.anyDown('ArrowLeft', 'KeyA');
-    const right = Input.anyDown('ArrowRight', 'KeyD');
-    const jumpHeld = Input.anyDown('Space', 'ArrowUp', 'KeyW');
+    const left = Input.anyDown('ArrowLeft', 'KeyA', 'PadLeft');
+    const right = Input.anyDown('ArrowRight', 'KeyD', 'PadRight');
+    const jumpHeld = Input.anyDown('Space', 'ArrowUp', 'KeyW', 'PadA', 'PadUp');
 
     if (left) { player.vx -= MOVE_ACC; player.facing = -1; }
     else if (right) { player.vx += MOVE_ACC; player.facing = 1; }
     else player.vx *= 0.78;
     player.vx = clamp(player.vx, -MOVE_MAX, MOVE_MAX);
 
-    if (Input.pressed('Space', 'ArrowUp', 'KeyW')) player.jumpBuf = 7;
+    if (Input.pressed('Space', 'ArrowUp', 'KeyW', 'PadA', 'PadUp')) player.jumpBuf = 7;
     if (player.jumpBuf > 0) player.jumpBuf--;
     if (player.coyote > 0) player.coyote--;
 
@@ -340,7 +340,7 @@ GAME.scenes.platformer = (() => {
 
     // shooting
     if (player.shootCd > 0) player.shootCd--;
-    if (Input.anyDown('KeyJ', 'KeyX', 'KeyZ') && player.shootCd === 0) {
+    if (Input.anyDown('KeyJ', 'KeyX', 'KeyZ', 'PadB', 'PadX') && player.shootCd === 0) {
       bolts.push({ x: player.x + 13 + player.facing * 16, y: player.y + 20, vx: player.facing * 5.6, life: 70 });
       player.shootCd = 16;
       AUDIO.shoot();

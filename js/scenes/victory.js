@@ -37,7 +37,7 @@ GAME.scenes.victory = (() => {
       c.x += Math.sin(t * 2 + c.ph) * 0.6;
       if (c.y > H + 10) { c.y = -10; c.x = rng() * W; }
     }
-    if (GAME.sceneTime > 2 && Input.anyPressed('Enter', 'Space', 'KeyZ')) {
+    if (GAME.sceneTime > 2 && Input.anyPressed('Enter', 'Space', 'KeyZ', 'PadStart', 'PadA')) {
       AUDIO.select();
       GAME.goto('title');
     }

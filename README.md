@@ -18,12 +18,21 @@ just open **`index.html`** in a browser (works from `file://`).
 
 ## Controls
 
+**Keyboard**
+
 - **Move**: Arrow keys or WASD
 - **Jump** (platformer): Space / W / Up — *hold in mid-air to magic-fly*
 - **Shoot note bolts**: J / X / Z (platformer & boss)
 - **Hit the beat / interact**: J / Space / Z / X (DJ scene); E near the chest
 - **Confirm / menu**: Enter
 - **Mute music**: M
+
+**Gamepad** (any standard controller; press a button once to connect)
+
+- **D-pad / left stick**: move
+- **A**: jump / confirm
+- **B** or **X**: shoot / interact
+- **Start**: confirm, **Select**: mute
 
 Notes and hearts carry across scenes (shared HUD counters).
 

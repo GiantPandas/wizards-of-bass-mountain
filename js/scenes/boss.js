@@ -248,7 +248,7 @@ GAME.scenes.boss = (() => {
     // ----- defeat / victory states -----
     if (defeatT > 0) {
       defeatT += dt;
-      if (defeatT > 1.2 && Input.anyPressed('Enter', 'Space', 'KeyJ')) {
+      if (defeatT > 1.2 && Input.anyPressed('Enter', 'Space', 'KeyJ', 'PadStart', 'PadA')) {
         GAME.hearts = 4;
         GAME.goto('boss', {});
       }
@@ -261,8 +261,8 @@ GAME.scenes.boss = (() => {
     }
 
     // ----- player -----
-    const left = Input.anyDown('ArrowLeft', 'KeyA');
-    const right = Input.anyDown('ArrowRight', 'KeyD');
+    const left = Input.anyDown('ArrowLeft', 'KeyA', 'PadLeft');
+    const right = Input.anyDown('ArrowRight', 'KeyD', 'PadRight');
     if (left) { player.vx -= 0.6; player.facing = -1; }
     else if (right) { player.vx += 0.6; player.facing = 1; }
     else player.vx *= 0.76;
@@ -272,14 +272,14 @@ GAME.scenes.boss = (() => {
     player.y += player.vy;
     if (player.y + player.h >= FLOOR) { player.y = FLOOR - player.h; player.vy = 0; player.onGround = true; }
     else player.onGround = false;
-    if (Input.pressed('Space', 'ArrowUp', 'KeyW') && player.onGround) {
+    if (Input.pressed('Space', 'ArrowUp', 'KeyW', 'PadA', 'PadUp') && player.onGround) {
       player.vy = JUMP_V; player.onGround = false; AUDIO.jump();
     }
     if (player.iframes > 0) player.iframes--;
     if (player.shootCd > 0) player.shootCd--;
 
     // shoot note bolts upward
-    if (Input.anyDown('KeyJ', 'KeyX', 'KeyZ') && player.shootCd === 0) {
+    if (Input.anyDown('KeyJ', 'KeyX', 'KeyZ', 'PadB', 'PadX') && player.shootCd === 0) {
       bolts.push({ x: player.x + 13, y: player.y + 8, vx: player.facing * 1.4, vy: -6.2, life: 80 });
       player.shootCd = 20;
       AUDIO.shoot();

@@ -77,7 +77,7 @@ GAME.scenes.title = (() => {
   }
 
   function update(dt) {
-    if (Input.anyPressed('Enter', 'Space', 'KeyZ', 'KeyJ')) {
+    if (Input.anyPressed('Enter', 'Space', 'KeyZ', 'KeyJ', 'PadStart', 'PadA')) {
       AUDIO.select();
       GAME.goto('platformer');
     }
