@@ -105,7 +105,7 @@ const GAME = {
   rng: mulberry32(1234),            // gameplay rng
   goto(name, params = {}) {
     if (this.fade) return;
-    this.fade = { t: 0, dir: 1, next: name, params };
+    this.fade = { t: 0, dir: 1, next: name, params, born: frameCount };
   },
   setScene(name, params = {}) {
     const s = this.scenes[name];
@@ -217,52 +217,77 @@ function drawBanner(g, title, sub) {
 }
 
 let last = 0, acc = 0;
-function frame(ts) {
-  if (!last) last = ts;
-  let dt = (ts - last) / 1000;
-  last = ts;
-  PAD.poll();
-  if (Input.pressed('F3')) debugOn = !debugOn;
-  // debug scene jumps: keys 1-5
-  for (let i = 0; i < DBG_SCENES.length; i++) {
-    if (Input.pressed('Digit' + (i + 1)) && !GAME.fade) { GAME.goto(DBG_SCENES[i]); break; }
-  }
-  if (dt > 0.25) dt = 0.25;
-  acc += dt;
-  let steps = 0;
-  while (acc >= STEP && steps < 5) {
-    try { GAME.update(STEP); } catch (err) { reportCrash(err); }
-    Input.endFrame();
-    acc -= STEP;
-    steps++;
-  }
-  ctx.clearRect(0, 0, W, H);
-  try { GAME.render(ctx); } catch (err) { reportCrash(err); }
+let lastSeenST = -1, stillFrames = 0;
 
-  // --- self-diagnostics: never leave the player on a silent black screen ---
-  frameCount++;
-  if (contextLost) { document.title = 'DIAG: canvas context lost'; drawBanner(ctx, 'CANVAS CONTEXT LOST', 'GPU hiccup - press F5 to reload'); }
-  else if (crashMsg) { document.title = 'DIAG: crash'; drawBanner(ctx, 'THE GAME CRASHED', crashMsg); }
-  else if (!GAME.fade && GAME.sceneTime > 1.5 && frameCount % 90 === 0) {
-    // watchdog: a live scene should never be pure black at center + corner
-    try {
-      const c = ctx.getImageData(W >> 1, H >> 1, 1, 1).data;
-      const k = ctx.getImageData(8, 8, 1, 1).data;
-      if (c[0] + c[1] + c[2] < 12 && k[0] + k[1] + k[2] < 12) {
-        const info = 'scene=' + GAME.scene + ' frames=' + frameCount;
-        document.title = 'DIAG: black frame, ' + info;
-        drawBanner(ctx, 'BLACK FRAME DETECTED', info);
-      }
-    } catch (_) { /* getImageData unsupported - skip watchdog */ }
-  }
-  if (debugOn) {
-    const f = GAME.fade;
-    drawText(ctx, 'scene=' + GAME.scene + ' t=' + GAME.sceneTime.toFixed(1) +
-      ' fade=' + (f ? f.dir + ':' + f.t.toFixed(2) : '-') +
-      ' notes=' + GAME.notes + ' hearts=' + GAME.hearts, 6, H - 14,
-      { scale: 1, color: '#9de8f8' });
-  }
-  requestAnimationFrame(frame);
+function frame(ts) {
+  try {
+    if (!last) last = ts;
+    let dt = (ts - last) / 1000;
+    last = ts;
+    PAD.poll();
+    if (Input.pressed('F3')) debugOn = !debugOn;
+    // debug scene jumps: keys 1-5
+    for (let i = 0; i < DBG_SCENES.length; i++) {
+      if (Input.pressed('Digit' + (i + 1)) && !GAME.fade) { GAME.goto(DBG_SCENES[i]); break; }
+    }
+    // fade-stall watchdog: a real fade takes ~30 frames. If one is alive far
+    // longer, the update path is broken (frozen timestamps, dead updates...) -
+    // force-complete the transition so the screen can never stick on black.
+    if (GAME.fade && frameCount - (GAME.fade.born || 0) > 240) {
+      const f = GAME.fade;
+      GAME.fade = null;
+      try { GAME.setScene(f.next, f.params); } catch (_) { /* reported below */ }
+      reportCrash(new Error('fade to ' + f.next + ' stalled at t=' + f.t.toFixed(2)));
+    }
+    if (dt > 0.25) dt = 0.25;
+    acc += dt;
+    let steps = 0;
+    while (acc >= STEP && steps < 5) {
+      try { GAME.update(STEP); } catch (err) { reportCrash(err); }
+      Input.endFrame();
+      acc -= STEP;
+      steps++;
+    }
+    ctx.clearRect(0, 0, W, H);
+    try { GAME.render(ctx); } catch (err) { reportCrash(err); }
+
+    // --- self-diagnostics: never leave the player on a silent black screen ---
+    frameCount++;
+    if (GAME.sceneTime === lastSeenST) stillFrames++; else { stillFrames = 0; lastSeenST = GAME.sceneTime; }
+    if (contextLost) { document.title = 'DIAG: canvas context lost'; drawBanner(ctx, 'CANVAS CONTEXT LOST', 'GPU hiccup - press F5 to reload'); }
+    else if (crashMsg) { document.title = 'DIAG: crash'; drawBanner(ctx, 'THE GAME CRASHED', crashMsg); }
+    else if (stillFrames > 240) {
+      // simulation frozen for 4+ seconds (rAF timestamps stopped advancing?)
+      document.title = 'DIAG: simulation stalled';
+      drawBanner(ctx, 'GAME STALLED', 'simulation not advancing - press F5 to reload');
+    }
+    else if (!GAME.fade && GAME.sceneTime > 1.5 && frameCount % 90 === 0) {
+      // watchdog: a live scene should never be pure black at center + corner
+      try {
+        const c = ctx.getImageData(W >> 1, H >> 1, 1, 1).data;
+        const k = ctx.getImageData(8, 8, 1, 1).data;
+        if (c[0] + c[1] + c[2] < 12 && k[0] + k[1] + k[2] < 12) {
+          const info = 'scene=' + GAME.scene + ' frames=' + frameCount;
+          document.title = 'DIAG: black frame, ' + info;
+          drawBanner(ctx, 'BLACK FRAME DETECTED', info);
+        }
+      } catch (_) { /* getImageData unsupported - skip watchdog */ }
+    }
+    if (debugOn) {
+      const f = GAME.fade;
+      drawText(ctx, 'scene=' + GAME.scene + ' t=' + GAME.sceneTime.toFixed(1) +
+        ' fade=' + (f ? f.dir + ':' + f.t.toFixed(2) : '-') +
+        ' notes=' + GAME.notes + ' hearts=' + GAME.hearts, 6, H - 14,
+        { scale: 1, color: '#9de8f8' });
+    }
+    // dev probe: expose live state via the tab title for headless diagnosis
+    if ((qs.has('devkey') || qs.get('goto')) && frameCount % 30 === 0) {
+      const f = GAME.fade;
+      document.title = 'STATE scene=' + GAME.scene + ' st=' + GAME.sceneTime.toFixed(1) +
+        ' fade=' + (f ? f.dir + ':' + f.t.toFixed(2) : '-') + ' frames=' + frameCount;
+    }
+  } catch (err) { reportCrash(err); }
+  requestAnimationFrame(frame);   // always in finally-position: loop can never die
 }
 
 function boot() {
