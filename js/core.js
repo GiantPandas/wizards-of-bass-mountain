@@ -241,16 +241,17 @@ function frame(ts) {
 
   // --- self-diagnostics: never leave the player on a silent black screen ---
   frameCount++;
-  if (contextLost) drawBanner(ctx, 'CANVAS CONTEXT LOST', 'GPU hiccup - press F5 to reload');
-  else if (crashMsg) drawBanner(ctx, 'THE GAME CRASHED', crashMsg);
+  if (contextLost) { document.title = 'DIAG: canvas context lost'; drawBanner(ctx, 'CANVAS CONTEXT LOST', 'GPU hiccup - press F5 to reload'); }
+  else if (crashMsg) { document.title = 'DIAG: crash'; drawBanner(ctx, 'THE GAME CRASHED', crashMsg); }
   else if (!GAME.fade && GAME.sceneTime > 1.5 && frameCount % 90 === 0) {
     // watchdog: a live scene should never be pure black at center + corner
     try {
       const c = ctx.getImageData(W >> 1, H >> 1, 1, 1).data;
       const k = ctx.getImageData(8, 8, 1, 1).data;
       if (c[0] + c[1] + c[2] < 12 && k[0] + k[1] + k[2] < 12) {
-        drawBanner(ctx, 'BLACK FRAME DETECTED',
-          'scene=' + GAME.scene + ' frames=' + frameCount);
+        const info = 'scene=' + GAME.scene + ' frames=' + frameCount;
+        document.title = 'DIAG: black frame, ' + info;
+        drawBanner(ctx, 'BLACK FRAME DETECTED', info);
       }
     } catch (_) { /* getImageData unsupported - skip watchdog */ }
   }
